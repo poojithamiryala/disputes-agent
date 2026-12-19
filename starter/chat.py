@@ -18,6 +18,24 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from mock.systems import Systems  # noqa: E402
 
 KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+
+
+def load_env(path):
+    """Read KEY=value lines from .env. Real environment variables win; empty values are skipped
+    so a blank ANTHROPIC_API_KEY doesn't shadow an `ant auth login` sign-in."""
+    if not os.path.exists(path):
+        return
+    for line in open(path, encoding="utf-8"):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if value and key not in os.environ:
+            os.environ[key] = value
+
+
+load_env(os.path.join(KIT, ".env"))
 MODEL = os.environ.get("DISPUTES_MODEL", "claude-haiku-5-5")
 EFFORT = os.environ.get("DISPUTES_EFFORT", "low")
 TOOLS = json.load(open(os.path.join(KIT, "mock", "tools.json"), encoding="utf-8"))
