@@ -64,6 +64,10 @@ CLAIMS = [
 ]
 
 
+# Replies are read aloud on the phone. The prompt asks for 40 words; past this, the draft goes back once.
+MAX_WORDS = int(os.environ.get("DISPUTES_MAX_WORDS", "45"))
+
+
 def unbacked_claims(said, done, calls_now):
     """Actions the reply claims that no successful tool call backs up."""
     have = done | {c.name for c in calls_now}
@@ -125,20 +129,27 @@ def main():
             said = " ".join(b.text for b in response.content if b.type == "text").strip()
             calls = [b for b in response.content if b.type == "tool_use"]
             false_claims = unbacked_claims(said, done, calls)
-            if false_claims and not retried:
-                # Drop the draft unseen and tell the model why; the system message stays in history
-                # (append-only, so the cached prefix and earlier thinking stay valid).
-                retried = True
-                print(f"  [guard: draft said {false_claims} without the tool call; retrying]")
-                transcript.append(f"*[guard: draft reply said {false_claims} without calling the tool; retried]*")
-                messages.append({"role": "system", "content":
-                    f"Your draft reply said {false_claims}, but the tool that does that was not called, so it "
-                    "did not happen. If it should happen now, call the tool in this reply. Otherwise don't "
-                    "say it was done."})
-                continue
+            words = len(said.split())
+            problems = []
             if false_claims:
-                print(f"  [guard: still unbacked after retry: {false_claims}]")
-                transcript.append(f"*[guard: still unbacked after retry: {false_claims}]*")
+                problems.append(f"it said {false_claims}, but the tool that does that was not called, so it did "
+                                "not happen. If it should happen now, call the tool in this reply; otherwise don't say it was done")
+            if words > MAX_WORDS:
+                problems.append(f"it was {words} words, too long to read aloud. Say it again in 40 words or fewer: keep "
+                                "the most important part and save the rest for your next turn")
+            if problems and not retried:
+                # Drop the draft unseen and tell the model why; the system message stays in history
+                # (append-only, so the cached prefix and earlier thinking stay valid). One retry per member turn.
+                retried = True
+                label = "; ".join(([f"unbacked {false_claims}"] if false_claims else []) + ([f"{words} words"] if words > MAX_WORDS else []))
+                print(f"  [guard: draft {label}; retrying]")
+                transcript.append(f"*[guard: draft reply {label}; retried]*")
+                messages.append({"role": "system", "content": "Your draft reply was not sent: " + ". Also, ".join(problems) + "."})
+                continue
+            if problems:
+                label = "; ".join(([f"unbacked {false_claims}"] if false_claims else []) + ([f"{words} words"] if words > MAX_WORDS else []))
+                print(f"  [guard: still after retry: {label}]")
+                transcript.append(f"*[guard: still after retry: {label}]*")
             messages.append({"role": "assistant", "content": response.content})
             if said:
                 print("agent>", said)
