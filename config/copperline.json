@@ -1,0 +1,112 @@
+{
+  "_about": "Credit union setup for the disputes agent. One file per credit union. Every section names who at the credit union approves it. Changing a value changes what the agent does on the next conversation; no code change. ClaimDesk's own settings (auto provisional credit, written confirmation, holidays) live in data/claimdesk_settings.json and belong to Card Services.",
+  "credit_union": {
+    "approved_by": "Grace Holloway, Head of Operations",
+    "name": "Copperline Credit Union",
+    "languages": [
+      "English",
+      "Spanish"
+    ]
+  },
+  "verification": {
+    "approved_by": "Grace Holloway, Head of Operations",
+    "max_passcode_attempts": 2
+  },
+  "card_protection": {
+    "approved_by": "Card Services manager",
+    "new_card_arrives": "about 7 business days"
+  },
+  "claims": {
+    "approved_by": "Tasha Greene, Disputes Supervisor (Card Services)",
+    "investigating_team": "Card Services",
+    "transaction_lookback_days": 90,
+    "reporting_window_days": 60,
+    "merchant_dispute_try_merchant_first": false,
+    "checklist": {
+      "unauthorized": [
+        {
+          "field": "has_card",
+          "covers": "whether they still have the card"
+        },
+        {
+          "field": "last_used",
+          "covers": "when and where they last used it themselves"
+        },
+        {
+          "field": "others_with_access",
+          "covers": "anyone else who uses the card or knows the PIN, family included"
+        },
+        {
+          "field": "recognized_after_details",
+          "covers": "whether they recognize it after hearing the merchant details"
+        },
+        {
+          "field": "other_unrecognized_last_60_days",
+          "covers": "any other charges they don't recognize"
+        }
+      ],
+      "merchant_dispute": [
+        {
+          "field": "what_happened",
+          "covers": "what happened: cancelled, returned, never received, or not as described"
+        },
+        {
+          "field": "contacted_merchant",
+          "covers": "whether they contacted the merchant"
+        }
+      ],
+      "duplicate_or_wrong_amount": [
+        {
+          "field": "what_happened",
+          "covers": "what happened: charged twice, or charged a different amount than they agreed to"
+        }
+      ]
+    },
+    "other_charges_days": 60
+  },
+  "member_wording": {
+    "approved_by": "Owen Adeyemi, Compliance Officer",
+    "date_sentence": {
+      "en": "By {provisional_credit_due}, Card Services will either finish looking into it or put the money back while they keep looking.",
+      "es": "Para el {provisional_credit_due}, Card Services terminará de revisarlo o le devolverá el dinero mientras sigue revisando."
+    },
+    "merchant_dispute_sentence": {
+      "en": "Card Services will update you by {next_date}.",
+      "es": "Card Services le dará una actualización para el {next_date}."
+    },
+    "never_say": [
+      "provisional credit decision",
+      "credit decision due",
+      "you made this purchase",
+      "this will probably be denied",
+      "authorized household user"
+    ]
+  },
+  "money_sooner": {
+    "approved_by": "Card Services manager and Lending manager",
+    "options": [
+      "ask Card Services to return the money early",
+      "start a bridge loan application, up to $500"
+    ],
+    "notes_for_staff": "Card Services usually answers an early-return request within a business day. Bridge loan: credit check, same-day funds if approved."
+  },
+  "handoffs": {
+    "approved_by": "Contact Center manager",
+    "team_name": "cards team",
+    "default_queue": "cards",
+    "language_queues": {
+      "Spanish": "spanish"
+    }
+  },
+  "behaviors": {
+    "approved_by": "Owen Adeyemi, Compliance Officer, can switch any of these off at any time; switching one on needs the owner of the section it belongs to as well.",
+    "file_claims": true,
+    "lock_card_on_unauthorized": true,
+    "offer_new_card": true,
+    "send_confirmation_automatically": true,
+    "family_purchase_options": true,
+    "offer_money_sooner": true,
+    "offer_device_security": true,
+    "offer_stop_merchant": true
+  }
+}

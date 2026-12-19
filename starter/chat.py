@@ -6,16 +6,19 @@ handoff note, the credit union setup. Replace or rewrite any of this, in any lan
     pip install -U anthropic
     ant auth login            # or: export ANTHROPIC_API_KEY=...
     python starter/chat.py    # run from the kit folder
+    python starter/chat.py --cu config/othercu.json   # another credit union's setup
+    python starter/chat.py --print-prompt             # show the rendered prompt and exit
 
 Commands while chatting: /time 2026-08-29T22:40:00-05:00 moves the clock, /log shows tool calls,
 /out shows texts, emails and handoffs, /save file.md writes the transcript, /quit ends.
 """
-import json, os, sys
+import json, os, re, sys
 
 import anthropic
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from mock.systems import Systems  # noqa: E402
+from starter.cu_setup import load_setup, render  # noqa: E402
 
 KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
@@ -39,16 +42,45 @@ load_env(os.path.join(KIT, ".env"))
 MODEL = os.environ.get("DISPUTES_MODEL", "claude-haiku-5-5")
 EFFORT = os.environ.get("DISPUTES_EFFORT", "low")
 TOOLS = json.load(open(os.path.join(KIT, "mock", "tools.json"), encoding="utf-8"))
-SYSTEM_TEXT = open(os.path.join(KIT, "prompts", "system.md"), encoding="utf-8").read()
+CU_PATH = os.environ.get("DISPUTES_CU_CONFIG", os.path.join(KIT, "config", "copperline.json"))
+if "--cu" in sys.argv:
+    CU_PATH = sys.argv[sys.argv.index("--cu") + 1]
+SETUP = load_setup(CU_PATH, TOOLS)
+SYSTEM_TEXT = render(open(os.path.join(KIT, "prompts", "system.md"), encoding="utf-8").read(), SETUP)
 # Stable prefix (tools + system) gets its own cache breakpoint so every conversation reuses it.
 SYSTEM = [{"type": "text", "text": SYSTEM_TEXT, "cache_control": {"type": "ephemeral"}}]
 
 
+# Guard: the agent may only say it did something if the tool that does it succeeded.
+# Each entry: words in a reply that claim an action -> tools, any one of which makes the claim true.
+CLAIMS = [
+    (r"\b(i've|i have|i) locked\b|\bcard (ending \d{4} )?is (now )?locked\b|bloque(é|e) su tarjeta", {"lock_card"}),
+    (r"\b(i've|i have|i) (texted|sent you a text)|le envié un (texto|mensaje)", {"send_text", "send_passcode"}),
+    (r"\b(i've|i have|i) emailed|sent you an email|le envié un correo", {"send_email"}),
+    (r"\b(i've|i have) filed|\bclaim is filed\b|presenté (su|la) reclamación", {"create_claim"}),
+    (r"mailed (you )?a new (card|one)|\bordered (you )?a new card|new card is on (its|the) way", {"reissue_card"}),
+    (r"\b(i've|i have) transferred|\b(i'm|i am) transferring you now\b", {"transfer_to_person"}),
+    (r"\b(i've|i have) booked|\bcallback is (booked|set)\b|agendé", {"book_callback"}),
+]
+
+
+def unbacked_claims(said, done, calls_now):
+    """Actions the reply claims that no successful tool call backs up."""
+    have = done | {c.name for c in calls_now}
+    text = said.lower()
+    return [m.group(0) for pattern, tools in CLAIMS
+            if (m := re.search(pattern, text)) and not (have & tools)]
+
+
 def main():
+    if "--print-prompt" in sys.argv:
+        print(SYSTEM_TEXT); return
+    print(f"Setup: {SETUP['credit_union']['name']} ({os.path.relpath(CU_PATH, KIT)}) · {MODEL} · effort {EFFORT}")
     systems = Systems()
     client = anthropic.Anthropic()
     phone = input("Which phone is calling? (last 4 digits, see data/members.json): ").strip()
     messages, transcript = [], [f"Caller phone ends {phone}. Clock {systems.now.isoformat()}.", ""]
+    done = set()  # tools that have succeeded in this conversation
     print("Connected. Type as the member.\n")
     while True:
         text = input("member> ").strip()
@@ -71,6 +103,7 @@ def main():
         turn_start = len(messages)
         messages.append({"role": "user", "content": f"{context}\n{text}"})
         transcript.append(f"**Member:** {text}")
+        retried = False
         while True:
             response = client.messages.create(
                 model=MODEL,
@@ -89,17 +122,36 @@ def main():
                 del messages[turn_start:]  # roll the whole turn back so the history stays valid
                 transcript.append("*[model declined this turn]*")
                 break
-            messages.append({"role": "assistant", "content": response.content})
             said = " ".join(b.text for b in response.content if b.type == "text").strip()
+            calls = [b for b in response.content if b.type == "tool_use"]
+            false_claims = unbacked_claims(said, done, calls)
+            if false_claims and not retried:
+                # Drop the draft unseen and tell the model why; the system message stays in history
+                # (append-only, so the cached prefix and earlier thinking stay valid).
+                retried = True
+                print(f"  [guard: draft said {false_claims} without the tool call; retrying]")
+                transcript.append(f"*[guard: draft reply said {false_claims} without calling the tool; retried]*")
+                messages.append({"role": "system", "content":
+                    f"Your draft reply said {false_claims}, but the tool that does that was not called, so it "
+                    "did not happen. If it should happen now, call the tool in this reply. Otherwise don't "
+                    "say it was done."})
+                continue
+            if false_claims:
+                print(f"  [guard: still unbacked after retry: {false_claims}]")
+                transcript.append(f"*[guard: still unbacked after retry: {false_claims}]*")
+            messages.append({"role": "assistant", "content": response.content})
             if said:
                 print("agent>", said)
                 transcript.append(f"**Agent:** {said}")
-            calls = [b for b in response.content if b.type == "tool_use"]
             if not calls:
                 break
             results = []
             for call in calls:
                 out = systems.call(call.name, call.input)
+                if isinstance(out, dict) and "error" not in out:
+                    done.add(call.name)
+                    if call.name == "get_member_profile" and out.get("card", {}).get("status") == "locked":
+                        done.add("lock_card")  # already locked before this conversation
                 transcript.append(f"`{call.name}({json.dumps(call.input, ensure_ascii=False)})` -> `{json.dumps(out, ensure_ascii=False)}`")
                 results.append({"type": "tool_result", "tool_use_id": call.id, "content": json.dumps(out),
                                 "is_error": "error" in out})
