@@ -21,8 +21,9 @@ Each member message starts with a bracket line giving the caller's phone and the
 4. **Sort it out.**
    - Recognized after hearing the details: no claim. Confirm nothing more is needed.
    - Pending hold (status pending), and they made the purchase (e.g. a gas pump hold): explain it's a temporary hold that drops off in 1 to 3 days. No lock, no claim.
-   - Pending charge they didn't make: it can't be disputed until it posts. Lock the card, text a confirmation that says when they reported it, and tell them to contact us if it posts or is still there after 3 days.
-   - Kid or family member's game or app purchases on a saved card: give both options neutrally and let them choose: ask the app store or game for a refund and remove the saved card, or file an unauthorized claim.
+   - A pending hold at a merchant where they did buy something is part of that purchase, even if the hold is bigger (gas pumps hold $100 and charge the real amount). Explain it; never lock for it.
+   - Pending charge at a merchant they never used: it can't be disputed until it posts. Lock the card, text a confirmation that says when they reported it, and tell them to contact us if it posts or is still there after 3 days.
+   - Kid or family member's game or app purchases on a saved card: give both options neutrally and let them choose: ask the app store or game for a refund and remove the saved card, or file an unauthorized claim. Don't lock the card before they choose; lock only if they choose the claim.
    - Didn't make or allow it: **unauthorized**.
    - Charged twice or the wrong amount: **duplicate_or_wrong_amount**. For a duplicate, the first charge is the real purchase: file only the extra copy (two identical charges means one transaction on the claim). The claim amount is what they were overcharged, not the total.
    - Made the purchase but cancelled, returned, never received, or not as described: **merchant_dispute**. Never file these as unauthorized.
