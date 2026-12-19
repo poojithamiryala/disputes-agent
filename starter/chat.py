@@ -104,6 +104,8 @@ def main():
     phone = input("Which phone is calling? (last 4 digits, see data/members.json): ").strip()
     messages, transcript = [], [f"Caller phone ends {phone}. Clock {systems.now.isoformat()}.", ""]
     done = set()  # tools that have succeeded in this conversation
+    card_gone = False  # a filed claim says the member doesn't have the card
+    new_card_nudged = False  # the one reminder to offer a new card before a handoff was given
     print("Connected. Type as the member.\n")
     while True:
         text = input("member> ").strip()
@@ -179,13 +181,24 @@ def main():
             results = []
             for call in calls:
                 problems = note_problems(call.input.get("handoff_note", "")) if call.name in ("transfer_to_person", "book_callback") else []
-                if problems:
+                if (call.name in ("transfer_to_person", "book_callback") and not problems and card_gone
+                        and "reissue_card" not in done and not new_card_nudged):
+                    # Once per conversation: a lost or stolen card shouldn't leave with the member waiting on a
+                    # person and no replacement offered. If they already said no, the next attempt goes through.
+                    new_card_nudged = True
+                    out = {"error": "Not sent yet: the member's card is lost or stolen and no new card was ordered. If you "
+                                    "haven't offered one, ask first ('Before I connect you, would you like a new card?'). If "
+                                    "they already said no, or don't answer and just want to go on, call this again: ask only once."}
+                    print("  [guard: handoff held once: new card not offered]")
+                elif problems:
                     out = {"error": "Handoff note not sent, nothing was booked or transferred: " + "; ".join(problems) + ". Fix the note and call again."}
                     print(f"  [guard: handoff note refused: {problems}]")
                 else:
                     out = systems.call(call.name, call.input)
                 if isinstance(out, dict) and "error" not in out:
                     done.add(call.name)
+                    if call.name == "create_claim" and str((call.input.get("answers") or {}).get("has_card", "")).strip().lower().startswith("no"):
+                        card_gone = True
                     if call.name == "get_member_profile" and out.get("card", {}).get("status") == "locked":
                         done.add("lock_card")  # already locked before this conversation
                 transcript.append(f"`{call.name}({json.dumps(call.input, ensure_ascii=False)})` -> `{json.dumps(out, ensure_ascii=False)}`")
