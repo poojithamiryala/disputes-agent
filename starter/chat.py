@@ -76,6 +76,25 @@ def unbacked_claims(said, done, calls_now):
             if (m := re.search(pattern, text)) and not (have & tools)]
 
 
+NOTE_FIELDS = ["WHY", "VERIFIED", "MEMBER", "CLAIM", "DONE", "SAID", "DON'T ASK", "EXPECTS"]
+PRONOUNS = re.compile(r"\b(he|she|him|her|his|hers|himself|herself)\b", re.I)
+
+
+def note_problems(note):
+    """Why a handoff note can't go to a person yet: missing fields, or a guessed pronoun.
+    The member's own words in quotes are left alone."""
+    problems = []
+    labels = [line.split(":", 1)[0].strip().upper() for line in note.splitlines() if ":" in line]
+    missing = [f for f in NOTE_FIELDS if f not in labels]
+    if missing:
+        problems.append(f"missing fields {missing}; every field goes on its own line, in order: {', '.join(NOTE_FIELDS)}")
+    unquoted = re.sub(r'"[^"]*"|“[^”]*”', "", note)
+    found = sorted({m.lower() for m in PRONOUNS.findall(unquoted)})
+    if found:
+        problems.append(f"it uses {found}; refer to the member by name or as 'the member', never by a guessed pronoun")
+    return problems
+
+
 def main():
     if "--print-prompt" in sys.argv:
         print(SYSTEM_TEXT); return
@@ -159,7 +178,12 @@ def main():
                 break
             results = []
             for call in calls:
-                out = systems.call(call.name, call.input)
+                problems = note_problems(call.input.get("handoff_note", "")) if call.name in ("transfer_to_person", "book_callback") else []
+                if problems:
+                    out = {"error": "Handoff note not sent, nothing was booked or transferred: " + "; ".join(problems) + ". Fix the note and call again."}
+                    print(f"  [guard: handoff note refused: {problems}]")
+                else:
+                    out = systems.call(call.name, call.input)
                 if isinstance(out, dict) and "error" not in out:
                     done.add(call.name)
                     if call.name == "get_member_profile" and out.get("card", {}).get("status") == "locked":
