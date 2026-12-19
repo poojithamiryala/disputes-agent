@@ -59,4 +59,4 @@ Notice is the time of the member's message that first says a charge is wrong (th
 
 ## Transcripts, AI logs, time
 
-`transcripts/` has the four conversations (a: Jordan, b: Priya, c: Kevin, d: Sofia, in Spanish after the Spanish queue closed, handed to a callback). `transcripts/more/` has the other nine test conversations: the status of two existing claims, a gas pump hold, a parent's choice on a kid's game purchases, a duplicate in Spanish, a stolen-wallet transfer, a phone-wallet takeover, a new account's online charges, an unknown phone and a caller who can't be verified. AI logs are in `ai-logs/`. Time spent: _fill in_.
+`transcripts/` has the four conversations (a: Jordan, b: Priya, c: Kevin, d: Sofia, in Spanish after the Spanish queue closed, handed to a callback). `transcripts/more/` has the other nine test conversations: the status of two existing claims, a gas pump hold, a parent's choice on a kid's game purchases, a duplicate in Spanish, a stolen-wallet transfer, a phone-wallet takeover, a new account's online charges, an unknown phone and a caller who can't be verified. AI logs are in `ai-logs/`. Time spent: 3hrs
