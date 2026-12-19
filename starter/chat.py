@@ -91,7 +91,8 @@ def main():
         if text in ("/quit", "/exit"):
             break
         if text.startswith("/time "):
-            systems.set_now(text.split(" ", 1)[1]); print("clock:", systems.now.isoformat()); continue
+            systems.set_now(text.split(" ", 1)[1]); print("clock:", systems.now.isoformat())
+            transcript.append(f"*[clock moved to {systems.now.isoformat()}]*"); continue
         if text == "/log":
             print(json.dumps(systems.audit_log, indent=2)); continue
         if text.startswith("/save "):
