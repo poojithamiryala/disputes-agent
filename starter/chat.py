@@ -54,14 +54,16 @@ SYSTEM = [{"type": "text", "text": SYSTEM_TEXT, "cache_control": {"type": "ephem
 # Guard: the agent may only say it did something if the tool that does it succeeded.
 # Each entry: words in a reply that claim an action -> tools, any one of which makes the claim true.
 CLAIMS = [
-    (r"\b(i've|i have|i) locked\b|\bcard (ending \d{4} )?is (now )?locked\b|bloque(é|e) su tarjeta", {"lock_card"}),
-    (r"\b(i've|i have|i) (texted|sent you a text)|le envié un (texto|mensaje)", {"send_text", "send_passcode"}),
-    (r"\b(i've|i have|i) emailed|sent you an email|le envié un correo", {"send_email"}),
-    (r"\b(i've|i have) filed|\bclaim is filed\b|presenté (su|la) reclamación", {"create_claim"}),
-    (r"mailed (you )?a new (card|one)|\bordered (you )?a new card|new card is on (its|the) way", {"reissue_card"}),
-    (r"\b(i've|i have) transferred|\b(i'm|i am) transferring you now\b", {"transfer_to_person"}),
-    (r"\b(i've|i have) booked|\bcallback is (booked|set)\b|agendé", {"book_callback"}),
+    (r"\b(i've|i have|i) locked\b|\bcard (ending \d{4} )?is (now )?locked\b|bloqueé|tarjeta (ya )?(está|quedó) bloqueada", {"lock_card"}),
+    # A sentence about the passcode is backed by send_passcode; any other "I texted you" needs send_text.
+    (r"\b(i've|i have|i) (just )?(texted|sent you a text)|\ble (envié|mandé|he enviado|acabo de enviar)\b.*\b(texto|mensaje)", {"send_text"}),
+    (r"\b(i've|i have|i) emailed|sent you an email|\ble (envié|mandé|he enviado)\b.*\bcorreo", {"send_email"}),
+    (r"\b(i've|i have) filed|\bclaim is filed\b|presenté (su|la|el) (reclamo|reclamación|disputa)|reclamo (está|quedó) presentado", {"create_claim"}),
+    (r"mailed (you )?a new (card|one)|\bordered (you )?a new card|new card is on (its|the) way|(nueva tarjeta|tarjeta nueva) (va|está) en camino|pedí (una|su) (nueva tarjeta|tarjeta nueva)", {"reissue_card"}),
+    (r"\b(i've|i have) transferred|\b(i'm|i am) transferring you now\b|\b(la|lo) transferí\b|le estoy transfiriendo", {"transfer_to_person"}),
+    (r"\b(i've|i have) booked|\bcallback is (booked|set)\b|agendé|programé|reservé|llamada (está|quedó) (agendada|programada)", {"book_callback"}),
 ]
+CODE_WORDS = re.compile(r"\b(passcode|code|código)\b")
 
 
 # Replies are read aloud on the phone. The prompt asks for 40 words; past this, the draft goes back once.
@@ -71,9 +73,14 @@ MAX_WORDS = int(os.environ.get("DISPUTES_MAX_WORDS", "45"))
 def unbacked_claims(said, done, calls_now):
     """Actions the reply claims that no successful tool call backs up."""
     have = done | {c.name for c in calls_now}
-    text = said.lower()
-    return [m.group(0) for pattern, tools in CLAIMS
-            if (m := re.search(pattern, text)) and not (have & tools)]
+    found = []
+    for sentence in re.split(r"(?<=[.!?¿¡])\s+", said.lower()):
+        for pattern, tools in CLAIMS:
+            if "send_text" in tools and CODE_WORDS.search(sentence):
+                tools = {"send_passcode"}
+            if (m := re.search(pattern, sentence)) and not (have & tools) and m.group(0) not in found:
+                found.append(m.group(0))
+    return found
 
 
 NOTE_FIELDS = ["WHY", "VERIFIED", "MEMBER", "CLAIM", "DONE", "SAID", "DON'T ASK", "EXPECTS"]
